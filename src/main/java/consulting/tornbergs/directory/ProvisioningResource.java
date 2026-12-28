@@ -143,6 +143,7 @@ public class ProvisioningResource {
     }
     static Response response(int status,Object body,String correlation) {
         var builder=Response.status(status).entity(body).header("X-Correlation-ID",correlation).header("Cache-Control","no-store");
+        if(status==503 && body instanceof Api.Reply reply && "SERVICE_BUSY".equals(reply.code())) builder.header("Retry-After","1");
         if (status==401) builder.header("WWW-Authenticate","Basic realm=\"directory-provisioning-service\", charset=\"UTF-8\"");
         return builder.build();
     }

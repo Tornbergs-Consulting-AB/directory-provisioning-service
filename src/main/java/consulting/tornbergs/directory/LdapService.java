@@ -9,7 +9,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import javax.net.ssl.SSLSocketFactory;
 import java.util.Optional;
-import java.util.concurrent.Semaphore;
+
 
 @ApplicationScoped
 public class LdapService {
@@ -24,6 +24,8 @@ public class LdapService {
     @ConfigProperty(name="dps.connect-timeout-ms") int connectTimeout;
     @ConfigProperty(name="dps.operation-timeout-ms") int operationTimeout;
     @ConfigProperty(name="dps.max-concurrent-requests") int maxConcurrent;
+    @ConfigProperty(name="dps.max-waiting-requests",defaultValue="16") int maxWaiting;
+    @ConfigProperty(name="dps.capacity-wait-timeout-ms",defaultValue="1000") int capacityWait;
     @ConfigProperty(name="dps.creation-allowed-attributes",defaultValue="sAMAccountName,userPrincipalName,givenName,sn,displayName,title,department,mail,description") String creationAllowed;
     @ConfigProperty(name="dps.creation-required-attributes",defaultValue="sAMAccountName,userPrincipalName,givenName,sn") String creationRequired;
     @ConfigProperty(name="dps.creation-max-suffix",defaultValue="100") int creationMaxSuffix;
@@ -39,6 +41,7 @@ public class LdapService {
         }
         try {
             ConfigurationChecks.validate(target,host,port,allowed,searchBase,connectTimeout,operationTimeout,maxConcurrent);
+            LdapCapacity.validate(maxConcurrent,maxWaiting,capacityWait);
             AttributeUpdates.allowedNames(updateAllowed);
             var allowedCreation=AccountCreation.configuredNames(creationAllowed);
             var requiredCreation=AccountCreation.configuredNames(creationRequired);
@@ -60,7 +63,8 @@ public class LdapService {
                 if (trust.size()==0) throw new IllegalArgumentException("Empty LDAP truststore");
             } finally { java.util.Arrays.fill(secret,'\0'); }
             sockets();
-            slots();
+            capacity();
+            LOG.infof("LDAP capacity configured: activeLimit=%d waitingLimit=%d waitTimeoutMs=%d",maxConcurrent,maxWaiting,capacityWait);
             LOG.info("Startup configuration validated; LDAP availability is checked only by authenticated connection tests.");
         } catch (Exception e) {
             LOG.error("Startup configuration validation failed. Check target, DNs, timeouts, HTTPS keystore and LDAP truststore settings.");
@@ -68,15 +72,18 @@ public class LdapService {
             throw new IllegalStateException("Invalid directory service configuration; see configuration documentation.");
         }
     }
-    private volatile Semaphore slots;
+    private volatile LdapCapacity capacity;
     private volatile SSLSocketFactory sockets;
 
-    private synchronized Semaphore slots() {
-        if (slots==null) {
-            if (maxConcurrent<1) throw new Api.Failure(500,"INVALID_CONFIGURATION","Concurrency must be positive.");
-            slots=new Semaphore(maxConcurrent);
-        }
-        return slots;
+    private synchronized LdapCapacity capacity() {
+        if(capacity==null)capacity=new LdapCapacity(maxConcurrent,maxWaiting,capacityWait);
+        return capacity;
+    }
+    private void logCapacity(String correlation,String event,String reason,long waitMs,LdapCapacity.Snapshot s) {
+        if(!event.equals("rejected") && !LOG.isDebugEnabled())return;
+        String format="request=%s capacity=%s reason=%s waitMs=%d active=%d waiting=%d activeLimit=%d waitingLimit=%d admittedTotal=%d completedTotal=%d fullTotal=%d timeoutTotal=%d interruptedTotal=%d admissionWaitTotalMs=%d";
+        Object[] values={correlation,event,reason,waitMs,s.active(),s.waiting(),s.limit(),s.waitingLimit(),s.admitted(),s.completed(),s.full(),s.timedOut(),s.interrupted(),s.totalWaitMs()};
+        if(event.equals("rejected"))LOG.warnf(format,values);else LOG.debugf(format,values);
     }
     private synchronized SSLSocketFactory sockets() throws Exception {
         if (sockets==null) {
@@ -98,10 +105,17 @@ public class LdapService {
             if (!new DN(allowed).equals(new DN(username)))
                 throw new Api.Failure(403,"BIND_PRINCIPAL_NOT_ALLOWED","Bind principal is not allowed for this target.");
         } catch (LDAPException e) { throw new Api.Failure(403,"BIND_PRINCIPAL_NOT_ALLOWED","Use the configured bind DN."); }
-        Semaphore limit=slots();
-        if (!limit.tryAcquire()) throw new Api.Failure(503,"SERVICE_BUSY","Concurrent request limit reached; retry later.");
+        LdapCapacity admission=capacity();
+        LdapCapacity.Lease lease;
+        long admissionStart=System.nanoTime();
+        try { lease=admission.acquire(); }
+        catch(LdapCapacity.Busy e) {
+            logCapacity(correlation,"rejected",e.reason,(System.nanoTime()-admissionStart)/1_000_000,admission.snapshot());
+            throw new Api.Failure(503,"SERVICE_BUSY","LDAP capacity unavailable within admission limits; retry later.");
+        }
         String phase="connect";
         try {
+            logCapacity(correlation,"admitted","AVAILABLE",lease.waitMs,admission.snapshot());
             LDAPConnectionOptions options=new LDAPConnectionOptions();
             options.setConnectTimeoutMillis(connectTimeout);
             options.setResponseTimeoutMillis(operationTimeout);
@@ -157,6 +171,6 @@ public class LdapService {
             // Do not log exception messages or request objects: they can contain sensitive data.
             LOG.errorf("request=%s phase=%s exceptionType=%s",correlation,phase,e.getClass().getSimpleName());
             throw new Api.Failure(503,"DIRECTORY_CONFIGURATION_ERROR","Directory TLS or connection configuration failed; check service configuration.");
-        } finally { limit.release(); }
+        } finally { lease.close();logCapacity(correlation,"released","COMPLETE",lease.waitMs,admission.snapshot()); }
     }
 }

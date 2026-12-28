@@ -48,7 +48,9 @@ Redaction is based on field names, not a guarantee against secrets placed in arb
 | quarkus.http.port | 8080; unused when production HTTP is disabled |
 | HTTPS listener port | Set explicitly externally (your lab uses 8444); framework defaults apply if omitted |
 | dps.connect-timeout-ms / operation-timeout-ms | 5000 each, review for your network and IG timeout |
-| dps.max-concurrent-requests | 8 |
+| dps.max-concurrent-requests | 16 (explicit external overrides remain effective) |
+| dps.max-waiting-requests | 16 |
+| dps.capacity-wait-timeout-ms | 1000 |
 | quarkus.http.limits.max-body-size | 64K |
 | dps.probe-enabled | false |
 | dps.startup-validation | true; disabled only by test profile/local override |
@@ -70,3 +72,7 @@ See [Account creation](account-creation.md) for placement from IG, employeeID re
 ## Profile updates (1.4.0-SNAPSHOT)
 
 `dps.update-allowed-attributes=otherTelephone,department` enables these two fields by default. This is separate from creation attributes. Names are case-insensitive; invalid/reserved names or an empty list prevent startup. AD schema and ACL validation still apply. See [profile attribute updates](attribute-updates.md).
+
+## LDAP admission (1.4.1-SNAPSHOT)
+
+See [LDAP capacity](ldap-capacity.md) for active/waiting limits, bounded waits, Retry-After, diagnostics and upgrade validation. Restart after changing capacity settings.

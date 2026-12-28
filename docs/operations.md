@@ -88,3 +88,7 @@ Single target and single DC remain supported; failover and multiple targets are 
 Mandatory external directory settings and the full default review are in [configuration](configuration.md). Existing deployments must set target, LDAP host/port, search base and allowed bind DN explicitly.
 
 Uninstall instructions for both platforms: docs/uninstall.md in the distribution. Service removal retains configuration, certificates and logs unless explicitly purged.
+
+## LDAP overload
+
+503 SERVICE_BUSY means admission capacity was unavailable; it does not itself indicate worker-thread exhaustion or an LDAP write failure. See [LDAP capacity](ldap-capacity.md) for settings, wait/full diagnostics, caller timeouts and retry handling.

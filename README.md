@@ -1,4 +1,4 @@
-# Directory Provisioning Service — 1.4.0-SNAPSHOT
+# Directory Provisioning Service — 1.4.1-SNAPSHOT
 
 Java service receiving HTTPS provisioning requests and updating direct Active Directory group membership over LDAPS. Runs on Linux and Windows. Identifies users/groups by DN or canonical AD objectGUID; GUID lookup resolves their current DNs before changing one member value.
 
@@ -57,6 +57,8 @@ Start with the [documentation index](docs/README.md). Project source, scripts, d
 
 See [SUPPORT.md](SUPPORT.md) for best-effort maintenance and customer ownership of deployment, [CONTRIBUTING.md](CONTRIBUTING.md) for contributions, [SECURITY.md](SECURITY.md) for vulnerability reporting, and [distribution instructions](docs/distribution.md) for release preparation. This archive does not publish an external repository.
 
-The 1.4.0-SNAPSHOT development build adds [business-role account/reference handling](docs/business-role-provisioning.md), REMOVE_APPLICATION_FROM_USER deletion, and [AD delegation guidance](docs/ad-delegation.md). Validate the updated role flow in the lab before deploying it.
+The 1.4.1-SNAPSHOT development build adds [business-role account/reference handling](docs/business-role-provisioning.md), REMOVE_APPLICATION_FROM_USER deletion, and [AD delegation guidance](docs/ad-delegation.md). Validate the updated role flow in the lab before deploying it.
 
-The 1.4.0-SNAPSHOT development build adds MODIFY_USER_PROFILE for allowlisted AD text attribute deltas. See [profile attribute updates](docs/attribute-updates.md) for upgrade, payload, schema restrictions, concurrency behavior and lab tests.
+The 1.4.1-SNAPSHOT development build adds MODIFY_USER_PROFILE for allowlisted AD text attribute deltas. See [profile attribute updates](docs/attribute-updates.md) for upgrade, payload, schema restrictions, concurrency behavior and lab tests.
+
+Version 1.4.1-SNAPSHOT raises default LDAP concurrency to 16, adds up to 16 waiting callers with a one-second wait, and logs capacity diagnostics. See [LDAP capacity](docs/ldap-capacity.md). Existing IG payloads remain compatible; supervisor updates are not implemented.
