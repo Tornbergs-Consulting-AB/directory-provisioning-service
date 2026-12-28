@@ -25,8 +25,9 @@ public class ProvisioningResource {
     @org.eclipse.microprofile.config.inject.ConfigProperty(name="dps.log-request-payload-max-chars") int maxPayloadChars;
 
     @GET
-    public Response connectionTest(@HeaderParam("Authorization") String auth) {
-        String correlation=UUID.randomUUID().toString();
+    public Response connectionTest(@HeaderParam("Authorization") String auth,
+                                   @HeaderParam("X-Correlation-ID") String header) {
+        String correlation=correlationId(header);
         try {
             if (!http.isSSL()) throw new Api.Failure(400,"HTTPS_REQUIRED","HTTPS is required.");
             String[] creds=credentials(auth);
@@ -42,7 +43,7 @@ public class ProvisioningResource {
     @POST @Consumes(MediaType.APPLICATION_JSON)
     public Response update(String rawBody, @HeaderParam("Authorization") String auth,
                            @HeaderParam("X-Correlation-ID") String header) {
-        String correlation=header!=null && header.matches("[A-Za-z0-9._:-]{1,128}")?header:UUID.randomUUID().toString();
+        String correlation=correlationId(header);
         Api.ProvisioningRequest request=null;
         String item=null;
         long started=System.nanoTime(); int status=500;
@@ -140,6 +141,9 @@ public class ProvisioningResource {
             if (colon<1 || colon==raw.length()-1 || raw.indexOf('\u0000')>=0) throw new IllegalArgumentException();
             return new String[]{raw.substring(0,colon),raw.substring(colon+1)};
         } catch (IllegalArgumentException e) { throw new Api.Failure(401,"BASIC_REQUIRED","Nonempty Basic credentials are required."); }
+    }
+    static String correlationId(String header) {
+        return header!=null && header.matches("[A-Za-z0-9._:-]{1,128}")?header:UUID.randomUUID().toString();
     }
     static Response response(int status,Object body,String correlation) {
         var builder=Response.status(status).entity(body).header("X-Correlation-ID",correlation).header("Cache-Control","no-store");
